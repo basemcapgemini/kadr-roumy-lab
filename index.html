@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مختبر كادر | اقتصاد الجبنة الرومي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1425;color:#f5eedc;font:18px system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:clamp(20px,4vw,60px)}h1{font-size:clamp(30px,5vw,58px);margin:.2em 0}p{line-height:1.6;color:#c4cedf}.brand{color:#e8ba62;font-weight:bold}section{background:#121f34;border:1px solid #39465e;padding:22px;border-radius:12px;margin-block:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}label{display:grid;gap:6px}input,button{font:inherit;padding:9px;border-radius:6px;border:1px solid #596980}input{width:100%;background:#0b1425;color:#fff;direction:ltr}button{cursor:pointer;color:#131a25;background:#e8ba62;margin:4px}.result{display:grid;gap:6px;color:#c4cedf}.result output{font-size:clamp(25px,4vw,42px);font-weight:bold;color:#f5eedc;direction:ltr;text-align:right}.result output.positive{color:#80dcab}.result output.negative{color:#ff9a96}small{color:#c4cedf}body.cinema main{max-width:1500px}body.cinema .supplement{display:none}body.cinema[data-scene="export"] #export{display:block}body.cinema[data-scene="export"] #batch,body.cinema[data-scene="export"] #results,body.cinema[data-scene="export"] .bars{display:none}body.cinema #results{margin-block:28px}.bars{display:grid;gap:12px}.bar-row{display:grid;grid-template-columns:8rem 1fr;gap:12px;align-items:center}.bar{height:18px;border-radius:20px;background:#303d51;overflow:hidden}.bar span{display:block;height:100%;width:0;background:#e8ba62;transition:width .55s ease}.bar.cost span{background:#8494ae}@media(prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+<main>
+<span class="brand">كادر</span>
+<h1>اقتصاد الجبنة الرومي</h1>
+<p>غيّر مدة التعتيق والسعر والتكاليف، وشوف الحساب بيتغيّر إزاي.</p>
+<div id="presets">
+<button data-name="base">٤ شهور</button><button data-name="risk">٦ شهور</button><button data-name="recovery">٦ شهور بسعر أعلى</button><button id="reset">إعادة ضبط</button><button id="cinema">وضع العرض</button><button id="capture" hidden>تشغيل تسلسل الفيلم</button>
+</div>
+<section id="batch"><h2>حساب الدفعة</h2><div id="inputs" class="grid"></div></section>
+<section class="grid" id="results" aria-live="polite"></section>
+<section class="bars" aria-label="مقارنة الإيراد والتكلفة">
+ <div class="bar-row"><span>الإيراد</span><div class="bar"><span id="revenue-bar"></span></div></div>
+ <div class="bar-row"><span>التكلفة</span><div class="bar cost"><span id="cost-bar"></span></div></div>
+</section>
+<section class="supplement" id="export"><h2>قدرة التصدير</h2><div class="grid"><label>الكمية السنوية القابلة للبيع (طن)<input id="tonnes" type="number" value="5000" min="0"></label><div class="result">إيراد إجمالي قبل التكاليف<output id="annual"></output></div><div class="result">إنتاج أولي مطلوب (طن)<output id="capacity"></output></div></div></section>
+<section class="supplement"><h2>رأس المال أثناء التعتيق</h2><div class="grid"><label>الإنتاج الأولي الشهري (كجم)<input id="monthly" type="number" value="1000" min="0"></label><div class="result">تكلفة التصنيع المرتبطة بالمخزون<output id="capital"></output></div></div></section>
+<small>سيناريوهات افتراضية. الفائض بعد التكاليف المحسوبة يستبعد التمويل والمصاريف العامة والضرائب.</small>
+</main>
+<script>
+const fields = [
+ ['weight','وزن الدفعة (كجم)',1000], ['months','التعتيق (شهور)',4],
+ ['loss','فاقد الوزن (%)',10,100], ['excluded','الكمية المستبعدة (%)',5,100],
+ ['price','سعر البيع للكيلو ($)',8], ['make','تصنيع الكيلو ($)',5],
+ ['store','تخزين الدفعة شهريًا ($)',100], ['ship','تجهيز وشحن الكيلو ($)',0.8]
+];
+const presets = {base:[4,10,5,8],risk:[6,15,10,8],recovery:[6,15,10,9]};
+const get = id => document.getElementById(id);
+for (const [id, label, value, max] of fields) {
+ const field = document.createElement('label');
+ field.textContent = label;
+ const input = document.createElement('input');
+ Object.assign(input, {id,type:'number',value,min:'0',step:'any'});
+ if (max) input.max=max;
+ field.append(input);
+ get('inputs').append(field);
+}
+const outputs={sold:'وزن صالح للبيع (كجم)',revenue:'إيراد الدفعة',cost:'التكلفة المحسوبة',balance:'صافي الحساب',floor:'سعر التعادل للكيلو'};
+for (const [id,label] of Object.entries(outputs)) {
+ const element=document.createElement('div');
+ element.className='result';
+ element.append(label);
+ const output=document.createElement('output');
+ output.id=id;
+ element.append(output);
+ get('results').append(element);
+}
+const number=new Intl.NumberFormat('en',{maximumFractionDigits:2});
+const currency=new Intl.NumberFormat('en',{style:'currency',currency:'USD',maximumFractionDigits:2,minimumFractionDigits:0});
+function read(id) {
+ const field=get(id);
+ return Math.min(Number(field.max||Infinity),Math.max(0,Number(field.value)||0));
+}
+function update() {
+ const [weight,months,loss,excluded,price,make,store,ship]=fields.map(([id])=>read(id));
+ const yieldRate=(1-loss/100)*(1-excluded/100);
+ const sold=weight*yieldRate;
+ const cost=weight*make+months*store+sold*ship;
+ const balance=sold*price-cost;
+ get('sold').value=number.format(sold);
+ get('revenue').value=currency.format(sold*price);
+ get('cost').value=currency.format(cost);
+ get('balance').value=currency.format(balance);
+ get('balance').className=balance>=0?'positive':'negative';
+ get('floor').value=sold?currency.format(cost/sold):'—';
+ get('annual').value=currency.format(read('tonnes')*1000*price);
+ get('capacity').value=yieldRate?number.format(read('tonnes')/yieldRate):'—';
+ get('capital').value=currency.format(read('monthly')*make*months);
+ const scale=Math.max(cost,sold*price,1);
+ get('revenue-bar').style.width=`${sold*price/scale*100}%`;
+ get('cost-bar').style.width=`${cost/scale*100}%`;
+}
+document.addEventListener('input',update);
+document.querySelectorAll('[data-name]').forEach(button=>button.onclick=()=>{
+ ['months','loss','excluded','price'].forEach((id,i)=>get(id).value=presets[button.dataset.name][i]);
+ update();
+});
+get('reset').onclick=()=>{
+ for(const [id,,value] of fields)get(id).value=value;
+ get('tonnes').value=5000;
+ get('monthly').value=1000;
+ update();
+};
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode');
+const scene = params.get('scene');
+if (scene==='export') document.body.dataset.scene='export';
+if (Object.hasOwn(presets,scene)) {
+ ['months','loss','excluded','price'].forEach((id,i)=>get(id).value=presets[scene][i]);
+}
+function setCinema(active) {
+ document.body.classList.toggle('cinema',active);
+ get('cinema').setAttribute('aria-pressed',String(active));
+ get('capture').hidden=!active;
+}
+setCinema(mode==='cinema');
+get('cinema').onclick=()=>setCinema(!document.body.classList.contains('cinema'));
+
+function playFilmSequence() {
+ const button=get('capture');
+ button.disabled=true;
+ setCinema(true);
+ delete document.body.dataset.scene;
+ get('reset').click();
+ const events=[
+  [28,()=>document.querySelector('[data-name="risk"]').click()],
+  [42,()=>{get('price').value=9;update();}],
+  [56,()=>{get('reset').click();document.body.dataset.scene='export';}],
+  [65,()=>{button.disabled=false;}]
+ ];
+ events.forEach(([time,action])=>setTimeout(action,time*1000));
+}
+get('capture').hidden=mode!=='cinema';
+get('capture').onclick=playFilmSequence;
+update();
+</script>
+</html>
